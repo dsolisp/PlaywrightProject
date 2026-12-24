@@ -1,12 +1,43 @@
 # 🎭 Playwright Test Automation Framework
 
-[![CI](https://github.com/dsolisp/PlaywrightProject/actions/workflows/ci.yml/badge.svg)](https://github.com/dsolisp/PlaywrightProject/actions) [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![CI](https://github.com/dsolisp/PlaywrightProject/actions/workflows/ci.yml/badge.svg)](https://github.com/dsolisp/PlaywrightProject/actions/workflows/ci.yml)
+[![Nightly Test Suite](https://github.com/dsolisp/PlaywrightProject/actions/workflows/nightly.yml/badge.svg)](https://github.com/dsolisp/PlaywrightProject/actions/workflows/nightly.yml)
+[![Gavel](https://github.com/dsolisp/PlaywrightProject/actions/workflows/gavel-pr-gate.yml/badge.svg)](https://github.com/dsolisp/PlaywrightProject/actions/workflows/gavel-pr-gate.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
 A modern, portfolio-quality test automation framework demonstrating industry best practices for 2026. Built with Playwright, Vitest, and TypeScript.
 
 ---
 
 ## 🏗️ Architecture (TL;DR)
+
+```mermaid
+flowchart TB
+  subgraph layers [Test layers]
+    Spec[Spec]
+    Fixture[Fixture]
+    Page[Page / Component]
+    Loc[Locator / Utils]
+  end
+
+  subgraph gates [Quality gates]
+    Gavel[Gavel pr-check]
+    ESLint[ESLint]
+    TS[TypeScript]
+  end
+
+  subgraph report [Reporting]
+    PWJSON[data/results/playwright-results.json]
+    Suitrun[dsolisp/suitrun@v0.2.0]
+    Allure[Allure]
+  end
+
+  Spec --> Fixture --> Page --> Loc
+  Spec --> gates
+  Spec --> PWJSON
+  PWJSON --> Suitrun
+  Spec --> Allure
+```
 
 - **Pages/Locators 1:1 separation**: Pure locator data files mirroring business-logic page objects.
 - **Zero locators in specs**: Enforced by strict ESLint guardrails (`no-restricted-syntax`).
@@ -104,7 +135,7 @@ PlaywrightProject/
 ├── config/                       # Central settings/constants
 ├── utils/                        # Shared helpers (logging, data, etc.)
 ├── docs/                         # Zero-to-Hero, Architecture, ADRs
-└── playwright.config.ts          # Playwright config (Chromium-only by default)
+└── playwright.config.ts          # Playwright config (Chromium default; firefox/webkit via scripts)
 ```
 
 ---
@@ -219,7 +250,7 @@ LOG_SILENT=false            # Set to 'true' to disable all logging
 
 # Browser / runner
 HEADLESS=true               # Set to 'false' for headed mode
-# CI config defines chromium (+ setup) only; extra browsers require new projects in playwright.config.ts
+# Default scripts use Chromium; test:firefox / test:webkit / test:all-browsers cover other projects
 ```
 
 ### URL Configuration

@@ -9,9 +9,14 @@ concurrency:
   group: nightly-tests-${{ github.ref }}
   cancel-in-progress: true
 
+# schedule / workflow_dispatch — no PR comments; Suitrun comment: false
+permissions:
+  contents: read
+
 jobs:
   nightly-tests:
-    runs-on: ubuntu-latest
+    # Pin 24.04: Playwright 1.56–1.59 do not support ubuntu-26.04 (ubuntu-latest).
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
       HEADLESS: true
@@ -20,6 +25,9 @@ jobs:
       AI_TRIAGE_ENABLED: 'true'
       AI_PROVIDER: ollama
       AI_MAX_HEALS_PER_RUN: '10'
+      SUITRUN_URL: ${{ secrets.SUITRUN_URL }}
+      SUITRUN_TOKEN: ${{ secrets.SUITRUN_TOKEN }}
+      SUITRUN_PROJECT_ID: ${{ vars.SUITRUN_PROJECT_ID || secrets.SUITRUN_PROJECT_ID }}
     steps:
       - uses: actions/checkout@v5
       - name: Install pnpm
@@ -34,7 +42,7 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Install Playwright Browsers
-        run: pnpm exec playwright install --with-deps
+        run: pnpm exec playwright install --with-deps chromium
       # continue-on-error: unit failure must not skip E2E (those steps use
       # default if:success()). Empty allure-results → empty R2 shells.
       - name: Run unit tests
@@ -81,6 +89,26 @@ jobs:
 
       - name: Run BDD tests
         run: cd tests/bdd && pnpm exec bddgen && pnpm exec playwright test || true
+
+      - name: Upload Playwright JSON results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-results-${{ github.run_id }}
+          path: data/results/playwright-results.json
+          if-no-files-found: warn
+
+      - name: Publish results to Suitrun
+        if: ${{ always() && env.SUITRUN_URL != '' && env.SUITRUN_TOKEN != '' && env.SUITRUN_PROJECT_ID != '' }}
+        uses: dsolisp/suitrun@v0.2.0
+        with:
+          url: ${{ env.SUITRUN_URL }}
+          token: ${{ env.SUITRUN_TOKEN }}
+          format: playwright
+          file: data/results/playwright-results.json
+          project-id: ${{ env.SUITRUN_PROJECT_ID }}
+          comment: false
+          strict: 'false'
 
       - name: Upload Allure results (JSON)
         if: always()
