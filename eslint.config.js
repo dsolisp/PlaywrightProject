@@ -1,6 +1,7 @@
 import eslint from '@eslint/js';
 import tseslint from '@typescript-eslint/eslint-plugin';
 import tsparser from '@typescript-eslint/parser';
+import eslintConfigPrettier from 'eslint-config-prettier';
 import playwright from 'eslint-plugin-playwright';
 import globals from 'globals';
 
@@ -121,4 +122,6 @@ export default [
       ],
     },
   },
+
+  eslintConfigPrettier,
 ];
