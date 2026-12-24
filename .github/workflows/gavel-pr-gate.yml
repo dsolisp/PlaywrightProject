@@ -21,7 +21,7 @@ concurrency:
 jobs:
   pr-check:
     name: gavel-pr-check
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - name: Checkout (full history for base/head)
@@ -59,7 +59,7 @@ jobs:
   # Visibility only — does not block on historical suite debt.
   audit-sarif:
     name: gavel-audit-sarif
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     continue-on-error: true
     steps:

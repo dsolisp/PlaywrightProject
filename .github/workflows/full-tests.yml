@@ -22,15 +22,23 @@ concurrency:
   group: full-tests-${{ github.ref }}
   cancel-in-progress: true
 
+# workflow_dispatch — no PR comments; Suitrun comment: false
+permissions:
+  contents: read
+
 jobs:
   full-tests:
-    runs-on: ubuntu-latest
+    # Pin 24.04: Playwright 1.56–1.59 do not support ubuntu-26.04 (ubuntu-latest).
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
       HEADLESS: true
       CI: 'true'
       OTEL_EXPORTER_OTLP_ENDPOINT: ${{ secrets.OTEL_EXPORTER_OTLP_ENDPOINT }}
       OTEL_EXPORTER_OTLP_HEADERS: ${{ secrets.OTEL_EXPORTER_OTLP_HEADERS }}
+      SUITRUN_URL: ${{ secrets.SUITRUN_URL }}
+      SUITRUN_TOKEN: ${{ secrets.SUITRUN_TOKEN }}
+      SUITRUN_PROJECT_ID: ${{ vars.SUITRUN_PROJECT_ID || secrets.SUITRUN_PROJECT_ID }}
     steps:
       - uses: actions/checkout@v5
       - name: Install pnpm
@@ -45,7 +53,7 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Install Playwright Browsers
-        run: pnpm exec playwright install --with-deps
+        run: pnpm exec playwright install --with-deps chromium
       - name: Run unit tests
         run: pnpm run test:unit
 
@@ -53,6 +61,28 @@ jobs:
         if: ${{ inputs.suite == 'all' || inputs.suite == 'ui-sauce' }}
         continue-on-error: true
         run: pnpm run test:sauce
+
+      - name: Checkout practice app
+        if: ${{ inputs.suite == 'all' || inputs.suite == 'ui-practice' }}
+        uses: actions/checkout@v5
+        with:
+          repository: dsolisp/qa-practice-app
+          path: qa-practice-app
+
+      - name: Start practice app
+        if: ${{ inputs.suite == 'all' || inputs.suite == 'ui-practice' }}
+        run: |
+          docker compose -f qa-practice-app/docker-compose.yml up -d
+          echo "Waiting for practice app on localhost:8080..."
+          for i in $(seq 1 30); do
+            if curl -sf http://localhost:8080/ > /dev/null 2>&1; then
+              echo "Practice app ready after $((i * 2))s"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "ERROR: Practice app did not start within 60s" >&2
+          exit 1
 
       - name: Run Practice UI tests
         if: ${{ inputs.suite == 'all' || inputs.suite == 'ui-practice' }}
@@ -83,6 +113,26 @@ jobs:
         if: ${{ inputs.suite == 'all' || inputs.suite == 'bdd' }}
         continue-on-error: true
         run: cd tests/bdd && pnpm exec bddgen && pnpm exec playwright test
+
+      - name: Upload Playwright JSON results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-results-${{ github.run_id }}
+          path: data/results/playwright-results.json
+          if-no-files-found: warn
+
+      - name: Publish results to Suitrun
+        if: ${{ always() && env.SUITRUN_URL != '' && env.SUITRUN_TOKEN != '' && env.SUITRUN_PROJECT_ID != '' }}
+        uses: dsolisp/suitrun@v0.2.0
+        with:
+          url: ${{ env.SUITRUN_URL }}
+          token: ${{ env.SUITRUN_TOKEN }}
+          format: playwright
+          file: data/results/playwright-results.json
+          project-id: ${{ env.SUITRUN_PROJECT_ID }}
+          comment: false
+          strict: 'false'
 
       - name: Upload Allure results (JSON)
         if: always()

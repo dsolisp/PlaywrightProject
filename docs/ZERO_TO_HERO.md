@@ -643,7 +643,7 @@ import { describe, it, expect } from 'vitest';
 import { logger } from '@utils/logger';
 
 describe('Logger', () => {
-  it('exposes winston logger API', () => {
+  it('exposes pino logger API', () => {
     expect(typeof logger.info).toBe('function');
     expect(logger.level).toBeDefined();
   });

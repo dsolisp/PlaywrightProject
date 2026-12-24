@@ -1,7 +1,18 @@
+import fs from 'node:fs';
 import { defineConfig, devices } from '@playwright/test';
 import { URLS, TIMEOUTS } from './config/constants';
 
 const AUTH_FILE = '.auth/sauce.json';
+
+// Suitrun / CI JSON reporter path (issue #21)
+fs.mkdirSync('data/results', { recursive: true });
+
+const chromiumLaunchArgs = [
+  '--disable-blink-features=AutomationControlled',
+  '--no-sandbox',
+  '--disable-setuid-sandbox',
+  '--disable-dev-shm-usage',
+];
 
 export default defineConfig({
   testDir: './tests',
@@ -18,9 +29,6 @@ export default defineConfig({
     ['list'],
     ['allure-playwright'],
     ['json', { outputFile: 'data/results/playwright-results.json' }],
-    ...(process.env.FLAKE_DETECTIVE_ENABLED === 'true'
-      ? ([['./reporters/flaky-reporter.stub.ts']] as const)
-      : []),
   ],
   use: {
     trace: 'on-first-retry',
@@ -44,21 +52,14 @@ export default defineConfig({
       testMatch: 'auth/*.setup.ts',
     },
 
-    // ── Default CI runs Chromium only ─────────────────────────────────
+    // ── Default CI / local scripts target Chromium only ───────────────
     // Practice UI examples skip Sauce auth setup (no dependency on `setup`).
     {
       name: 'chromium-practice',
       testMatch: '**/ui/practice/**/*.spec.ts',
       use: {
         ...devices['Desktop Chrome'],
-        launchOptions: {
-          args: [
-            '--disable-blink-features=AutomationControlled',
-            '--no-sandbox',
-            '--disable-setuid-sandbox',
-            '--disable-dev-shm-usage',
-          ],
-        },
+        launchOptions: { args: chromiumLaunchArgs },
       },
     },
     {
@@ -67,14 +68,37 @@ export default defineConfig({
       use: {
         ...devices['Desktop Chrome'],
         storageState: AUTH_FILE,
-        launchOptions: {
-          args: [
-            '--disable-blink-features=AutomationControlled',
-            '--no-sandbox',
-            '--disable-setuid-sandbox',
-            '--disable-dev-shm-usage',
-          ],
-        },
+        launchOptions: { args: chromiumLaunchArgs },
+      },
+      dependencies: ['setup'],
+    },
+
+    // ── Multi-browser projects (test:firefox / test:webkit / test:all-browsers)
+    {
+      name: 'firefox-practice',
+      testMatch: '**/ui/practice/**/*.spec.ts',
+      use: { ...devices['Desktop Firefox'] },
+    },
+    {
+      name: 'firefox',
+      testIgnore: ['**/ui/practice/**'],
+      use: {
+        ...devices['Desktop Firefox'],
+        storageState: AUTH_FILE,
+      },
+      dependencies: ['setup'],
+    },
+    {
+      name: 'webkit-practice',
+      testMatch: '**/ui/practice/**/*.spec.ts',
+      use: { ...devices['Desktop Safari'] },
+    },
+    {
+      name: 'webkit',
+      testIgnore: ['**/ui/practice/**'],
+      use: {
+        ...devices['Desktop Safari'],
+        storageState: AUTH_FILE,
       },
       dependencies: ['setup'],
     },

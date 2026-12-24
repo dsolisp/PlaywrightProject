@@ -1,50 +1,38 @@
-// Winston logger setup. Control via env vars:
+// Pino logger. Control via env vars:
 //   LOG_LEVEL=debug|info|warn|error (default: info)
 //   LOG_TO_FILE=false to skip file output
 //   LOG_SILENT=true to shut it up completely (handy for unit tests)
-import winston from 'winston';
-
-const { combine, timestamp, printf, colorize, json } = winston.format;
-
-const consoleFormat = printf(({ level, message, timestamp, ...meta }) => {
-  const metaStr = Object.keys(meta).length ? ` ${JSON.stringify(meta)}` : '';
-  return `${timestamp} [${level}] ${message}${metaStr}`;
-});
+import fs from 'node:fs';
+import pino from 'pino';
 
 const logLevel = process.env.LOG_LEVEL || 'info';
 const logToFile = process.env.LOG_TO_FILE !== 'false';
 const logSilent = process.env.LOG_SILENT === 'true';
 
-// Build transports array based on configuration
-const transports: winston.transport[] = [
-  new winston.transports.Console({
-    format: combine(colorize(), timestamp({ format: 'HH:mm:ss.SSS' }), consoleFormat),
-    silent: logSilent,
-  }),
-];
+const streams: pino.StreamEntry[] = [{ level: logLevel as pino.Level, stream: process.stdout }];
 
-// Add file transports only if LOG_TO_FILE is enabled (default)
 if (logToFile && !logSilent) {
-  transports.push(
-    new winston.transports.File({
-      filename: 'test-results/logs/test.log',
-      format: combine(timestamp(), json()),
-    }),
-    new winston.transports.File({
-      filename: 'test-results/logs/error.log',
+  fs.mkdirSync('test-results/logs', { recursive: true });
+  streams.push(
+    {
+      level: logLevel as pino.Level,
+      stream: fs.createWriteStream('test-results/logs/test.log', { flags: 'a' }),
+    },
+    {
       level: 'error',
-      format: combine(timestamp(), json()),
-    }),
+      stream: fs.createWriteStream('test-results/logs/error.log', { flags: 'a' }),
+    },
   );
 }
 
-export const logger = winston.createLogger({
-  level: logLevel,
-  format: combine(timestamp({ format: 'YYYY-MM-DD HH:mm:ss.SSS' }), json()),
-  defaultMeta: { service: 'playwright-tests' },
-  transports,
-  silent: logSilent,
-});
+export const logger = pino(
+  {
+    level: logSilent ? 'silent' : logLevel,
+    base: { service: 'playwright-tests' },
+    timestamp: pino.stdTimeFunctions.isoTime,
+  },
+  pino.multistream(streams),
+);
 
 // ── Helpers ──────────────────────────────────────────────────────────
 
@@ -54,12 +42,13 @@ export function logApiRequest(
   status: number,
   durationMs: number,
 ): void {
-  logger.info('API request', {
+  logger.info({
     event: 'api_request',
     method,
     url,
     status,
     durationMs,
+    msg: 'API request',
   });
 }
 
